@@ -64,7 +64,8 @@ if [ "$TABLE_EXISTS" != "1" ]; then
   psql -h ${db_host} -p 5432 -U ${db_user} -d ${db_name} -f /var/www/helpdesk/Tabla_Registros.sql
   echo "Base de datos inicializada correctamente."
 else
-  echo "Las tablas ya existen en la base de datos."
+  echo "Las tablas ya existen en la base de datos. Verificando migración no destructiva de prioridad..."
+  psql -h ${db_host} -p 5432 -U ${db_user} -d ${db_name} -c "ALTER TABLE incidencias ALTER COLUMN prioridad DROP NOT NULL, ALTER COLUMN prioridad DROP DEFAULT;"
 fi
 
 # 6. Crear archivo de variables de entorno (.env)
