@@ -3,94 +3,152 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel de Soporte | Help Desk FIF</title>
+    <title>Centro de atención | Help Desk FIF</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+    <a class="skip-link" href="#contenido">Saltar al contenido</a>
 
-    <nav class="navbar">
-        <a href="index.html" class="brand">
-            <span class="brand-mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><path d="M21 15a2 2 0 0 1-2 2h-1v-5h1a2 2 0 0 1 2 2z"/><path d="M3 15a2 2 0 0 0 2 2h1v-5H5a2 2 0 0 0-2 2z"/><path d="M18 17v1a3 3 0 0 1-3 3h-2"/></svg>
-            </span>
-            Help Desk FIF
-        </a>
-        <div class="nav-user">
-            <span id="user-info"></span>
-            <button onclick="cerrarSesion()" class="btn btn-secondary btn-sm">Cerrar sesión</button>
-        </div>
-    </nav>
+    <div class="app-shell">
+        <aside class="sidebar" id="sidebar" aria-label="Menú lateral">
+            <div class="sidebar-head">
+                <a href="index.html" class="brand">
+                    <span class="brand-mark"><i data-icon="headset"></i></span>
+                    <span class="brand-text">Help Desk FIF<small>Soporte</small></span>
+                </a>
+                <button type="button" class="btn btn-ghost btn-icon btn-sm sidebar-collapse" id="sidebar-collapse" aria-controls="sidebar"><i data-icon="chevrons-left"></i></button>
+            </div>
+            <nav class="sidebar-nav">
+                <div class="sidebar-section">
+                    <span class="sidebar-title">Bandeja</span>
+                    <button type="button" class="nav-item" data-view="all"><i data-icon="inbox"></i><span class="nav-label">Todas las incidencias</span><span class="nav-count" data-count="all">–</span></button>
+                    <button type="button" class="nav-item" data-view="mine"><i data-icon="user-check"></i><span class="nav-label">Mis incidencias</span><span class="nav-count" data-count="mine">–</span></button>
+                    <button type="button" class="nav-item" data-view="unassigned"><i data-icon="user-x"></i><span class="nav-label">Sin responsable</span><span class="nav-count" data-count="unassigned">–</span></button>
+                    <button type="button" class="nav-item" data-view="noprio"><i data-icon="flag"></i><span class="nav-label">Sin prioridad</span><span class="nav-count" data-count="noprio">–</span></button>
+                </div>
+            </nav>
+            <div class="sidebar-foot">
+                <button type="button" class="nav-item" onclick="cerrarSesion()"><i data-icon="log-out"></i><span class="nav-label">Cerrar sesión</span></button>
+            </div>
+        </aside>
+        <div class="sidebar-backdrop" aria-hidden="true"></div>
 
-    <main class="container">
-        <header class="page-head">
-            <h1>Centro de atención</h1>
-            <p>Revisa, asigna y resuelve las incidencias reportadas.</p>
-        </header>
+        <div class="app-main">
+            <header class="topbar">
+                <button type="button" class="btn btn-ghost btn-icon menu-toggle" id="menu-toggle" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false"><i data-icon="menu"></i></button>
+                <div class="topbar-title">Centro de atención <small>· Facultad de Informática</small></div>
+                <div class="topbar-actions">
+                    <button type="button" class="btn btn-ghost btn-icon" id="btn-refresh" aria-label="Actualizar bandeja" title="Actualizar"><i data-icon="refresh-cw"></i></button>
+                    <div class="profile">
+                        <span class="avatar" id="profile-avatar" aria-hidden="true"></span>
+                        <span class="profile-text"><strong id="profile-name"></strong><span id="profile-role"></span></span>
+                    </div>
+                </div>
+            </header>
 
-        <!-- Resumen rápido -->
-        <div class="stats-grid">
-            <div class="stat-box stat-abierto">
-                <svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>
-                <span id="count-abierto">0</span>Abiertos
-            </div>
-            <div class="stat-box stat-atencion">
-                <svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
-                <span id="count-atencion">0</span>En atención
-            </div>
-            <div class="stat-box stat-resuelto">
-                <svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
-                <span id="count-resuelto">0</span>Resueltos
-            </div>
-        </div>
-
-        <!-- Filtros y bandeja general -->
-        <section class="card">
-            <div class="section-header">
-                <h2>Bandeja general de incidencias</h2>
-            </div>
-            <div class="filters">
-                <div class="form-grid">
+            <main class="app-content" id="contenido">
+                <div class="page-head">
                     <div>
-                        <label for="filtro-estado">Filtrar por estado</label>
-                        <select id="filtro-estado" onchange="cargarBandeja()">
-                            <option value="">Todos</option>
+                        <h1 id="view-title">Todas las incidencias</h1>
+                        <p>Revisa, prioriza, asigna y resuelve las incidencias reportadas.</p>
+                    </div>
+                </div>
+
+                <!-- Indicadores globales: no dependen de los filtros -->
+                <section class="kpis" aria-label="Resumen global de incidencias">
+                    <button type="button" class="kpi kpi-abierto" data-kpi-filter="estado" data-value="Abierto">
+                        <span class="kpi-top">Abiertas<span class="kpi-ico"><i data-icon="circle-dot"></i></span></span>
+                        <span class="kpi-value" data-kpi="Abierto"><span class="skeleton"></span></span>
+                    </button>
+                    <button type="button" class="kpi kpi-atencion" data-kpi-filter="estado" data-value="En atención">
+                        <span class="kpi-top">En atención<span class="kpi-ico"><i data-icon="clock"></i></span></span>
+                        <span class="kpi-value" data-kpi="En atención"><span class="skeleton"></span></span>
+                    </button>
+                    <button type="button" class="kpi kpi-resuelto" data-kpi-filter="estado" data-value="Resuelto">
+                        <span class="kpi-top">Resueltas<span class="kpi-ico"><i data-icon="check-circle"></i></span></span>
+                        <span class="kpi-value" data-kpi="Resuelto"><span class="skeleton"></span></span>
+                    </button>
+                    <button type="button" class="kpi kpi-prio" data-kpi-filter="prioridad" data-value="__none">
+                        <span class="kpi-top">Sin prioridad<span class="kpi-ico"><i data-icon="flag"></i></span></span>
+                        <span class="kpi-value" data-kpi="noprio"><span class="skeleton"></span></span>
+                    </button>
+                </section>
+
+                <section class="card" aria-labelledby="tabla-titulo">
+                    <h2 id="tabla-titulo" class="sr-only">Bandeja de incidencias</h2>
+                    <div class="view-tabs" role="navigation" aria-label="Accesos rápidos de bandeja">
+                        <button type="button" class="view-tab" data-view="all">Todas <span class="nav-count" data-count="all">–</span></button>
+                        <button type="button" class="view-tab" data-view="mine">Mis incidencias <span class="nav-count" data-count="mine">–</span></button>
+                        <button type="button" class="view-tab" data-view="unassigned">Sin responsable <span class="nav-count" data-count="unassigned">–</span></button>
+                        <button type="button" class="view-tab" data-view="noprio">Sin prioridad <span class="nav-count" data-count="noprio">–</span></button>
+                    </div>
+                    <div class="toolbar">
+                        <div class="input-group search">
+                            <i data-icon="search"></i>
+                            <label for="busqueda" class="sr-only">Buscar por folio, asunto o solicitante</label>
+                            <input type="search" id="busqueda" class="input" placeholder="Buscar por folio, asunto o solicitante" autocomplete="off">
+                        </div>
+                        <label for="filtro-estado" class="sr-only">Estado</label>
+                        <select id="filtro-estado" class="select select-sm">
+                            <option value="">Todos los estados</option>
                             <option value="Abierto">Abierto</option>
                             <option value="En atención">En atención</option>
                             <option value="Resuelto">Resuelto</option>
                         </select>
-                    </div>
-                    <div>
-                        <label for="filtro-categoria">Filtrar por categoría</label>
-                        <select id="filtro-categoria" onchange="cargarBandeja()">
-                            <option value="">Todas</option>
+                        <label for="filtro-categoria" class="sr-only">Categoría</label>
+                        <select id="filtro-categoria" class="select select-sm">
+                            <option value="">Todas las categorías</option>
                             <option value="Proyectores">Proyectores</option>
                             <option value="Cables">Cables</option>
                             <option value="Cámaras">Cámaras</option>
                             <option value="Mobiliario">Mobiliario</option>
                             <option value="Eléctrico">Eléctrico</option>
                             <option value="Red e Internet">Red e Internet</option>
-                            <option value="Equipo de Computo">Equipo de Cómputo</option>
+                            <option value="Equipo de Computo">Equipo de cómputo</option>
                         </select>
-                    </div>
-                    <div>
-                        <label for="filtro-prioridad">Filtrar por prioridad</label>
-                        <select id="filtro-prioridad" onchange="cargarBandeja()">
-                            <option value="">Todas</option>
+                        <label for="filtro-prioridad" class="sr-only">Prioridad</label>
+                        <select id="filtro-prioridad" class="select select-sm">
+                            <option value="">Todas las prioridades</option>
+                            <option value="__none">Sin asignar</option>
                             <option value="Baja">Baja</option>
                             <option value="Media">Media</option>
                             <option value="Alta">Alta</option>
                         </select>
                     </div>
-                </div>
-            </div>
+                    <div class="toolbar-meta" id="toolbar-meta" hidden></div>
 
-            <div id="bandeja-tickets"></div>
-        </section>
-    </main>
+                    <div class="table-wrap">
+                        <table class="data-table" id="tabla">
+                            <thead>
+                                <tr>
+                                    <th scope="col" data-sort="folio"><button type="button" class="th-sort">Folio</button></th>
+                                    <th scope="col" data-sort="asunto"><button type="button" class="th-sort">Asunto</button></th>
+                                    <th scope="col" data-sort="categoria"><button type="button" class="th-sort">Categoría</button></th>
+                                    <th scope="col" data-sort="prioridad"><button type="button" class="th-sort">Prioridad</button></th>
+                                    <th scope="col" data-sort="estado"><button type="button" class="th-sort">Estado</button></th>
+                                    <th scope="col" data-sort="responsable"><button type="button" class="th-sort">Responsable</button></th>
+                                    <th scope="col" data-sort="fecha"><button type="button" class="th-sort">Fecha</button></th>
+                                    <th scope="col" class="cell-meta">Detalle</th>
+                                    <th scope="col" class="cell-arrow"><span class="sr-only">Abrir</span></th>
+                                </tr>
+                            </thead>
+                            <tbody id="bandeja-tickets" aria-live="polite"></tbody>
+                        </table>
+                    </div>
+                    <div class="pagination" id="paginacion" hidden></div>
+                </section>
+            </main>
+        </div>
+    </div>
 
+    <!-- Drawer de gestión -->
+    <div class="overlay" id="drawer-overlay" aria-hidden="true"></div>
+    <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" aria-hidden="true"></aside>
+
+    <script src="ui.js"></script>
     <script src="auth.js"></script>
     <script src="soporte.js"></script>
 </body>

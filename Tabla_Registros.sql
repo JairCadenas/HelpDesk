@@ -15,7 +15,7 @@ CREATE TABLE incidencias (
     asunto VARCHAR(150) NOT NULL,
     descripcion TEXT NOT NULL,
     categoria VARCHAR(50) NOT NULL,
-    prioridad VARCHAR(20) NOT NULL CHECK (prioridad IN ('Baja', 'Media', 'Alta')),
+    prioridad VARCHAR(20) NULL DEFAULT NULL CHECK (prioridad IS NULL OR prioridad IN ('Baja', 'Media', 'Alta')),
     estado VARCHAR(20) DEFAULT 'Abierto' CHECK (estado IN ('Abierto', 'En atención', 'Resuelto')),
     fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

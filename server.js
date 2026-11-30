@@ -74,6 +74,9 @@ const storage = (s3Client && process.env.S3_BUCKET_NAME)
     });
 const upload = multer({ storage });
 
+const PRIORIDADES_VALIDAS = ['Baja', 'Media', 'Alta'];
+const ESTADOS_VALIDOS = ['Abierto', 'En atención', 'Resuelto'];
+
 // 1. Inicio de sesión por perfil
 app.post('/api/login', async (req, res) => {
     const { usuario, password } = req.body;
@@ -103,7 +106,18 @@ app.get('/api/incidencias', async (req, res) => {
         const params = [];
         let idx = 1;
 
-        if (rol === 'solicitante') {
+        if (rol === 'soporte') {
+            const { rows: userRows } = await pool.query(
+                'SELECT rol FROM usuarios WHERE id = $1',
+                [userId || null]
+            );
+            if (userRows.length === 0 || userRows[0].rol !== 'soporte') {
+                return res.status(403).json({ error: 'Acceso no autorizado a la bandeja de soporte.' });
+            }
+        } else {
+            if (!userId) {
+                return res.status(400).json({ error: 'Se requiere userId para consultar incidencias.' });
+            }
             query += ` AND i.solicitante_id = $${idx++}`;
             params.push(userId);
         }
@@ -115,7 +129,9 @@ app.get('/api/incidencias', async (req, res) => {
             query += ` AND i.categoria = $${idx++}`;
             params.push(categoria);
         }
-        if (prioridad) {
+        if (prioridad === '__none' || prioridad === 'Sin asignar') {
+            query += ' AND i.prioridad IS NULL';
+        } else if (prioridad) {
             query += ` AND i.prioridad = $${idx++}`;
             params.push(prioridad);
         }
@@ -144,21 +160,45 @@ app.get('/api/incidencias', async (req, res) => {
     }
 });
 
-// 3. Crear incidencia con folio único y evidencia opcional
+// 3. Crear incidencia con folio único y evidencia opcional (sin prioridad asignada por solicitante)
 app.post('/api/incidencias', upload.single('evidencia'), async (req, res) => {
     const { solicitante_id, asunto, descripcion, categoria, prioridad } = req.body;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
+        // Verificar usuario solicitante y prohibir que un solicitante fije prioridad por HTTP directo
+        const { rows: userRows } = await client.query(
+            'SELECT id, rol FROM usuarios WHERE id = $1',
+            [solicitante_id || null]
+        );
+        if (userRows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(401).json({ error: 'Usuario solicitante no válido.' });
+        }
+
+        const prioridadEnviada = prioridad !== undefined && prioridad !== null && String(prioridad).trim() !== '';
+        if (prioridadEnviada && userRows[0].rol !== 'soporte') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                error: 'El solicitante no puede asignar ni modificar la prioridad de una incidencia.'
+            });
+        }
+
+        if (!asunto?.trim() || !descripcion?.trim() || !categoria?.trim()) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Asunto, categoría y descripción son obligatorios.' });
+        }
+
         const { rows: countRows } = await client.query('SELECT COUNT(*)::int AS total FROM incidencias');
         const siguiente = String(countRows[0].total + 1).padStart(3, '0');
         const folio = `ESC-2026-${siguiente}`;
 
+        // Toda incidencia nueva nace en estado 'Abierto' y con prioridad NULL ('Sin asignar')
         const { rows: inserted } = await client.query(
             `INSERT INTO incidencias (folio, solicitante_id, asunto, descripcion, categoria, prioridad, estado) 
-             VALUES ($1, $2, $3, $4, $5, $6, 'Abierto') RETURNING id`,
-            [folio, solicitante_id, asunto, descripcion, categoria, prioridad]
+             VALUES ($1, $2, $3, $4, $5, NULL, 'Abierto') RETURNING id`,
+            [folio, solicitante_id, asunto.trim(), descripcion.trim(), categoria.trim()]
         );
         const incidenciaId = inserted[0].id;
 
@@ -169,12 +209,13 @@ app.post('/api/incidencias', upload.single('evidencia'), async (req, res) => {
         );
 
         if (req.file) {
-            const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E5);
-            const fileName = uniqueSuffix + path.extname(req.file.originalname);
-            let rutaArchivo = `/uploads/${fileName}`;
+            const fileName = req.file.filename
+                ? req.file.filename
+                : (Date.now() + '-' + Math.round(Math.random() * 1E5) + path.extname(req.file.originalname));
+            const rutaArchivo = `/uploads/${fileName}`;
 
             let s3Exitoso = false;
-            if (s3Client && process.env.S3_BUCKET_NAME) {
+            if (s3Client && process.env.S3_BUCKET_NAME && req.file.buffer) {
                 try {
                     await s3Client.send(new PutObjectCommand({
                         Bucket: process.env.S3_BUCKET_NAME,
@@ -188,8 +229,8 @@ app.post('/api/incidencias', upload.single('evidencia'), async (req, res) => {
                 }
             }
 
-            // Si S3 no está configurado o falló (ej. bucket no creado en Learner Lab), guardar en disco local
-            if (!s3Exitoso) {
+            // Si multer usó memoryStorage y S3 falló, respaldar el buffer en disco local
+            if (!s3Exitoso && req.file.buffer) {
                 const localFilePath = path.join(__dirname, 'uploads', fileName);
                 fs.writeFileSync(localFilePath, req.file.buffer);
             }
@@ -210,23 +251,79 @@ app.post('/api/incidencias', upload.single('evidencia'), async (req, res) => {
     }
 });
 
-// 4. Soporte: asignar responsable, cambiar estado y agregar seguimiento inmutable
+// 4. Soporte: asignar responsable, gestionar estado/prioridad y registrar seguimiento inmutable
 app.post('/api/incidencias/:id/seguimiento', async (req, res) => {
     const { id } = req.params;
-    const { responsable_id, estado, comentario } = req.body;
+    const { responsable_id, estado, prioridad, comentario } = req.body;
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
 
+        // Validar rol en servidor: ningún solicitante puede usar este endpoint ni modificar prioridad
+        const { rows: agenteRows } = await client.query(
+            'SELECT id, nombre, rol FROM usuarios WHERE id = $1',
+            [responsable_id || null]
+        );
+        if (agenteRows.length === 0 || agenteRows[0].rol !== 'soporte') {
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                error: 'Acceso denegado: únicamente el personal de soporte puede gestionar incidencias o prioridades.'
+            });
+        }
+        const agente = agenteRows[0];
+
+        const { rows: incRows } = await client.query(
+            'SELECT id, prioridad, estado, responsable_id FROM incidencias WHERE id = $1 FOR UPDATE',
+            [id]
+        );
+        if (incRows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Incidencia no encontrada.' });
+        }
+        const incActual = incRows[0];
+
+        const nuevoEstado = estado || incActual.estado;
+        if (!ESTADOS_VALIDOS.includes(nuevoEstado)) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'Estado no válido.' });
+        }
+
+        let nuevaPrioridad = incActual.prioridad;
+        let cambioPrioridad = false;
+        const prioridadEnviada = prioridad !== undefined && prioridad !== null && String(prioridad).trim() !== '';
+        if (prioridadEnviada) {
+            if (!PRIORIDADES_VALIDAS.includes(prioridad)) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Prioridad no válida. Valores permitidos: Baja, Media, Alta.' });
+            }
+            if (prioridad !== incActual.prioridad) {
+                cambioPrioridad = true;
+                nuevaPrioridad = prioridad;
+            }
+        }
+
+        const textoOriginal = String(comentario || '').trim();
+        if (!textoOriginal && !cambioPrioridad) {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: 'El comentario de seguimiento es obligatorio.' });
+        }
+
+        // Registrar trazabilidad del cambio de prioridad (valor anterior, nuevo, responsable y fecha)
+        const prioAnteriorTexto = incActual.prioridad || 'Sin asignar';
+        const prefijoPrioridad = `[Prioridad: ${prioAnteriorTexto} → ${nuevaPrioridad}] `;
+        const comentarioFinal = (cambioPrioridad && !/^\[Prioridad:/i.test(textoOriginal))
+            ? `${prefijoPrioridad}${textoOriginal || `Prioridad actualizada por ${agente.nombre}.`}`
+            : textoOriginal;
+
         await client.query(
-            'UPDATE incidencias SET responsable_id = $1, estado = $2 WHERE id = $3',
-            [responsable_id, estado, id]
+            'UPDATE incidencias SET responsable_id = $1, estado = $2, prioridad = $3 WHERE id = $4',
+            [agente.id, nuevoEstado, nuevaPrioridad, id]
         );
 
         await client.query(
             `INSERT INTO seguimientos (incidencia_id, usuario_id, comentario, estado_registrado) 
              VALUES ($1, $2, $3, $4)`,
-            [id, responsable_id, comentario, estado]
+            [id, agente.id, comentarioFinal, nuevoEstado]
         );
 
         await client.query('COMMIT');
@@ -256,6 +353,12 @@ pool.query('SELECT NOW()')
                 }
             } else {
                 console.log('Las tablas de HelpDesk ya están presentes en la base de datos.');
+                // Migración no destructiva: permite prioridad NULL ("Sin asignar") conservando registros existentes
+                await pool.query(`
+                    ALTER TABLE incidencias
+                    ALTER COLUMN prioridad DROP NOT NULL,
+                    ALTER COLUMN prioridad DROP DEFAULT
+                `);
             }
         } catch (dbInitErr) {
             console.warn('Aviso al verificar tablas:', dbInitErr.message);
